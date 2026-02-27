@@ -107,9 +107,7 @@ class AgentManagementRoutes(
         // Deactivate agent
         post("/api/v1/agents/{agentId}/deactivate") {
             val agentId = call.parameters["agentId"] ?: throw IllegalArgumentException("agentId required")
-            val agent = agentDao.getAgentById(agentId)
-                ?: throw IllegalArgumentException("Agent not found")
-
+            agentDao.getAgentById(agentId) ?: throw IllegalArgumentException("Agent not found")
             agentDao.setAgentActive(agentId, false)
             Timber.i("Agent deactivated: $agentId")
 
@@ -119,9 +117,7 @@ class AgentManagementRoutes(
         // Activate agent
         post("/api/v1/agents/{agentId}/activate") {
             val agentId = call.parameters["agentId"] ?: throw IllegalArgumentException("agentId required")
-            val agent = agentDao.getAgentById(agentId)
-                ?: throw IllegalArgumentException("Agent not found")
-
+            agentDao.getAgentById(agentId) ?: throw IllegalArgumentException("Agent not found")
             agentDao.setAgentActive(agentId, true)
             Timber.i("Agent activated: $agentId")
 

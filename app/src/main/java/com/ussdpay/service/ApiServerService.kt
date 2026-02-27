@@ -26,10 +26,8 @@ class ApiServerService : Service() {
     private lateinit var ussdEngine: UssdPayEngine
     private lateinit var secureStorage: SecureStorage
     private lateinit var cloudflaredService: CloudflaredService
-    
-    // Manual bind passing for now as CloudflaredService doesn't run via Android Bind
-    // but rather inside this Service
-    
+    private var jobExecutor: JobExecutorService? = null
+
     private val binder = ApiServerBinder()
 
     inner class ApiServerBinder : Binder() {
@@ -37,8 +35,12 @@ class ApiServerService : Service() {
         fun setEngine(engine: UssdPayEngine) {
             ussdEngine = engine
             val db = (application as USSDPayApp).database
-            apiServer = ApiServer(ussdEngine, secureStorage, db.apiKeyDao(), db.transactionDao())
-            
+            apiServer = ApiServer(
+                ussdEngine, secureStorage,
+                db.apiKeyDao(), db.transactionDao(),
+                db.agentDao(), db.jobDao()
+            )
+
             // Load stored PIN into engine if it's set
             secureStorage.getUpiPin()?.let { pin ->
                 ussdEngine.setPin(pin)
@@ -48,6 +50,10 @@ class ApiServerService : Service() {
             if (!apiServer.isRunning()) {
                 apiServer.start()
             }
+
+            // Start the background job executor (Phase 2)
+            jobExecutor = JobExecutorService(db.jobDao(), ussdEngine).also { it.start() }
+            Timber.i("JobExecutorService started")
         }
         fun getApiServer(): ApiServer? = if (::apiServer.isInitialized) apiServer else null
         fun getSecureStorage(): SecureStorage = secureStorage
@@ -77,6 +83,7 @@ class ApiServerService : Service() {
     override fun onBind(intent: Intent?): IBinder = binder
 
     override fun onDestroy() {
+        jobExecutor?.stop()
         if (::apiServer.isInitialized) {
             apiServer.stop()
         }

@@ -1,11 +1,15 @@
 package com.ussdpay.api
 
+import com.ussdpay.data.AgentDao
 import com.ussdpay.data.ApiKeyDao
 import com.ussdpay.data.ApiKeyEntity
+import com.ussdpay.data.CapabilityHelper
+import com.ussdpay.data.JobDao
 import com.ussdpay.data.TransactionDao
 import com.ussdpay.data.TransactionRecord
 import com.ussdpay.engine.UssdPayEngine
 import com.ussdpay.engine.SecureStorage
+import io.ktor.util.*
 import io.ktor.http.*
 import io.ktor.serialization.gson.*
 import io.ktor.server.application.*
@@ -27,11 +31,15 @@ import java.util.UUID
  * Embedded Ktor HTTP server running on the Android device.
  * Exposes USSD automation as a REST API for trusted agents/kin.
  */
+val KEY_AGENT_CONTEXT_ATTR = AttributeKey<AgentContext>("agentContext")
+
 class ApiServer(
     private val engine: UssdPayEngine,
     private val secureStorage: SecureStorage,
     private val apiKeyDao: ApiKeyDao,
     private val transactionDao: TransactionDao,
+    private val agentDao: AgentDao,
+    private val jobDao: JobDao,
     private val port: Int = 8099
 ) {
     private var server: ApplicationEngine? = null
@@ -104,31 +112,42 @@ class ApiServer(
     }
 
     private suspend fun verifyApiKey(call: ApplicationCall) {
-        // Skip auth for health and local status for now
-        if (call.request.path().startsWith("/health") || call.request.path().startsWith("/api/v1/device/status")) {
+        val path = call.request.path()
+        // Skip auth for health and device status
+        if (path.startsWith("/health") || path.startsWith("/api/v1/device/status")) {
+            call.attributes.put(KEY_AGENT_CONTEXT_ATTR, AgentContext.SYSTEM)
             return
         }
 
-        // We allow an override local dev key if present in secure storage
-        val defaultSecret = secureStorage.getApiSecret()
         val providedKey = call.request.header("x-api-key")
-        
-        if (providedKey == null) {
-            throw SecurityException("Missing x-api-key header")
-        }
+            ?: throw SecurityException("Missing x-api-key header")
 
+        // 1. Check if it matches the root device secret
+        val defaultSecret = secureStorage.getApiSecret()
         if (defaultSecret != null && providedKey == defaultSecret) {
-            return // Local root key accepted
+            call.attributes.put(KEY_AGENT_CONTEXT_ATTR, AgentContext.SYSTEM)
+            return
         }
 
-        // Check SQLite
+        // 2. Check registered agents (hashed key lookup)
+        val agentKeyHash = hashApiKey(providedKey)
+        val agent = agentDao.getAgentByApiKey(agentKeyHash)
+        if (agent != null) {
+            if (!agent.isActive) throw SecurityException("Agent is deactivated")
+            agentDao.updateLastSeen(agent.agentId)
+            call.attributes.put(KEY_AGENT_CONTEXT_ATTR, AgentContext(
+                agentId = agent.agentId,
+                agent = agent,
+                capabilities = CapabilityHelper.deserialize(agent.capabilities)
+            ))
+            return
+        }
+
+        // 3. Fall back to legacy api_keys table
         val keyRecord = apiKeyDao.getApiKeyByHash(providedKey)
-        if (keyRecord == null) {
-            throw SecurityException("Invalid API Key")
-        }
-
-        // Update last used
+            ?: throw SecurityException("Invalid API Key")
         apiKeyDao.updateApiKey(keyRecord.copy(lastUsedAt = System.currentTimeMillis()))
+        call.attributes.put(KEY_AGENT_CONTEXT_ATTR, AgentContext.SYSTEM)
     }
 
     private fun Application.configureRoutes() {
@@ -146,6 +165,12 @@ class ApiServer(
                     finish()
                 }
             }
+
+            // ===== Agent Management =====
+            with(AgentManagementRoutes(agentDao)) { configureAgentRoutes() }
+
+            // ===== Job Queue =====
+            with(JobManagementRoutes(jobDao, agentDao)) { configureJobRoutes() }
 
             // ===== Health =====
             get("/health") {

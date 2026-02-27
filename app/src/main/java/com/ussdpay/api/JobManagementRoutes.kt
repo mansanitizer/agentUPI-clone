@@ -7,6 +7,8 @@ import io.ktor.server.application.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
+import io.ktor.util.*
+import kotlinx.coroutines.delay
 import timber.log.Timber
 import java.util.UUID
 
@@ -24,7 +26,7 @@ class JobManagementRoutes(
         // Submit a new job
         post("/api/v1/jobs") {
             val req = call.receive<CreateJobRequest>()
-            val agentContext = call.attributes[KEY_AGENT_CONTEXT] as? AgentContext
+            val agentContext = call.attributes.getOrNull(KEY_AGENT_CONTEXT_ATTR)
             val agentId = agentContext?.agentId ?: throw IllegalArgumentException("Agent context required")
 
             Timber.i("New job submitted by $agentId: ${req.jobType}")
@@ -65,7 +67,7 @@ class JobManagementRoutes(
 
         // List jobs for current agent
         get("/api/v1/jobs") {
-            val agentContext = call.attributes[KEY_AGENT_CONTEXT] as? AgentContext
+            val agentContext = call.attributes.getOrNull(KEY_AGENT_CONTEXT_ATTR)
             val agentId = agentContext?.agentId ?: throw IllegalArgumentException("Agent context required")
 
             val limit = call.request.queryParameters["limit"]?.toIntOrNull() ?: 50
@@ -119,7 +121,7 @@ class JobManagementRoutes(
             val jobId = call.parameters["jobId"] ?: throw IllegalArgumentException("jobId required")
             val job = jobDao.getJobById(jobId) ?: throw IllegalArgumentException("Job not found")
 
-            if (job.status == JobStatus.COMPLETED.name || job.status == JobStatus.CANCELLED.name) {
+            if (job.status == JobStatus.SUCCESS.name || job.status == JobStatus.CANCELLED.name) {
                 call.respond(HttpStatusCode.BadRequest, mapOf(
                     "error" to "Cannot cancel job in ${job.status} state"
                 ))
@@ -236,4 +238,4 @@ fun JobEntity.toDto(): JobDto {
     )
 }
 
-const val KEY_AGENT_CONTEXT = "agent_context"
+// Agents context key is defined in ApiServer.kt (KEY_AGENT_CONTEXT_ATTR)

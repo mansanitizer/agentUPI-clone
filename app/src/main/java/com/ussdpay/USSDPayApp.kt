@@ -17,6 +17,8 @@ class USSDPayApp : Application() {
         database = Room.databaseBuilder(
             applicationContext,
             AppDatabase::class.java, "ussdpay-db"
-        ).build()
+        )
+        .fallbackToDestructiveMigration() // v1→v2: new agents/jobs tables
+        .build()
     }
 }

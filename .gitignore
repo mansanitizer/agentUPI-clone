@@ -1,0 +1,40 @@
+# Build outputs
+*.iml
+.gradle/
+build/
+*.apk
+*.ap_
+*.aab
+*.dex
+*.class
+
+# Local configuration
+/local.properties
+
+# IDE
+.idea/
+*.iws
+*.ipr
+
+# Logs
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Reference repos (keep local only)
+references/
+references-/
+
+# Dev scripts (keep local only)
+dev-loop.sh
+termux-watch.sh
+
+# Node
+node_modules/
+
+# Misc
+/captures
+.externalNativeBuild/
+.cxx/

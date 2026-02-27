@@ -1,9 +1,5 @@
 [
     {
-        "merged": "/Users/blue1/.gradle/daemon/8.9/com.ussdpay.app-debug-36:/layout_activity_main.xml.flat",
-        "source": "/Users/blue1/.gradle/daemon/8.9/com.ussdpay.app-main-38:/layout/activity_main.xml"
-    },
-    {
         "merged": "com.ussdpay.app-debug-36:/mipmap-hdpi_ic_launcher.png.flat",
         "source": "com.ussdpay.app-main-38:/mipmap-hdpi/ic_launcher.png"
     },
@@ -16,15 +12,19 @@
         "source": "com.ussdpay.app-main-38:/mipmap-xhdpi/ic_launcher.png"
     },
     {
+        "merged": "com.ussdpay.app-debug-36:/xml_ussd_service.xml.flat",
+        "source": "com.ussdpay.app-main-38:/xml/ussd_service.xml"
+    },
+    {
+        "merged": "com.ussdpay.app-debug-36:/layout_activity_main.xml.flat",
+        "source": "com.ussdpay.app-main-38:/layout/activity_main.xml"
+    },
+    {
         "merged": "com.ussdpay.app-debug-36:/mipmap-xxhdpi_ic_launcher.png.flat",
         "source": "com.ussdpay.app-main-38:/mipmap-xxhdpi/ic_launcher.png"
     },
     {
         "merged": "com.ussdpay.app-debug-36:/mipmap-xxxhdpi_ic_launcher.png.flat",
         "source": "com.ussdpay.app-main-38:/mipmap-xxxhdpi/ic_launcher.png"
-    },
-    {
-        "merged": "/Users/blue1/.gradle/daemon/8.9/com.ussdpay.app-debug-36:/xml_ussd_service.xml.flat",
-        "source": "/Users/blue1/.gradle/daemon/8.9/com.ussdpay.app-main-38:/xml/ussd_service.xml"
     }
 ]

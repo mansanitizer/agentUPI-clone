@@ -17,3 +17,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "USSDPay"
 include(":app")
+include(":ussd-library-kotlin")
+project(":ussd-library-kotlin").projectDir = file("VoIpUSSD/ussd-library-kotlin")

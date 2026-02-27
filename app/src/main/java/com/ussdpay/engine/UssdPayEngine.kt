@@ -7,7 +7,6 @@ import kotlinx.coroutines.*
 import timber.log.Timber
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.coroutines.resume
-import kotlin.coroutines.suspendCoroutine
 
 /**
  * USSDPay Engine — wraps VoIpUSSD's USSDController to provide
@@ -15,9 +14,8 @@ import kotlin.coroutines.suspendCoroutine
  *
  * Design philosophy: FULLY AUTOMATED. No permission prompts, no human gates.
  * We automate the entire journey including PIN entry.
- * Human approval gates will be added later based on user research.
  */
-class UssdPayEngine(private val activity: Activity) {
+class UssdPayEngine(private val context: android.content.Context) {
 
     private val ussdApi: USSDApi = USSDController
 
@@ -28,7 +26,7 @@ class UssdPayEngine(private val activity: Activity) {
     private val exchanges = mutableListOf<UssdExchange>()
     private var stepIndex = 0
 
-    // Stored UPI PIN (encrypted storage handled by SecureStorage)
+    // Stored UPI PIN (encrypted storage)
     private var storedPin: String? = null
 
     // Response queue for coroutine-based flow
@@ -53,7 +51,6 @@ class UssdPayEngine(private val activity: Activity) {
 
     /**
      * Set the stored UPI PIN for fully automated flows.
-     * In production this comes from EncryptedSharedPreferences.
      */
     fun setPin(pin: String) {
         storedPin = pin
@@ -76,61 +73,35 @@ class UssdPayEngine(private val activity: Activity) {
         state = UssdSessionState.DIALING
 
         try {
-            // Step 1: Dial *99*3# (balance enquiry shortcode)
-            val firstResponse = dialUssd("*99*3#")
-            logExchange("*99*3#", firstResponse)
+            // Step 1: Try shortcut *99*3#
+            var response = dialUssd("*99*3#")
+            logExchange("*99*3#", response)
 
-            // Step 2: The response should ask for UPI PIN
-            if (UssdResponseParser.isAskingForPin(firstResponse)) {
-                state = UssdSessionState.AWAITING_PIN
-                notifyProgress("PIN requested, entering automatically...")
+            // Step 2: Check for "invalid selection"
+            if (response.lowercase().contains("invalid") || response.lowercase().contains("not a valid selection")) {
+                Timber.w("Shortcut *99*3# failed, falling back to menu-driven dial *99#")
+                notifyProgress("Shortcut failed, trying menu-driven dial...")
+                
+                response = dialUssd("*99#")
+                logExchange("*99#", response)
 
-                val pinResponse = sendUssdInput(storedPin!!)
-                logExchange("[PIN]", pinResponse)
-                state = UssdSessionState.COMPLETED
-
-                val parsed = UssdResponseParser.parseBalance(pinResponse)
-                return@withContext UssdFlowResult(
-                    success = parsed["success"] == "true",
-                    flowType = "balance_check",
-                    rawResponse = pinResponse,
-                    parsedData = parsed,
-                    exchanges = exchanges.toList()
-                )
-            } else {
-                // Some banks show a menu first — try to navigate to balance
-                // Send "1" for balance option if it's a menu
-                state = UssdSessionState.SENDING_INPUT
-                val menuResponse = sendUssdInput("1")
-                logExchange("1", menuResponse)
-
-                if (UssdResponseParser.isAskingForPin(menuResponse)) {
-                    state = UssdSessionState.AWAITING_PIN
-                    val pinResponse = sendUssdInput(storedPin!!)
-                    logExchange("[PIN]", pinResponse)
-                    state = UssdSessionState.COMPLETED
-
-                    val parsed = UssdResponseParser.parseBalance(pinResponse)
-                    return@withContext UssdFlowResult(
-                        success = parsed["success"] == "true",
-                        flowType = "balance_check",
-                        rawResponse = pinResponse,
-                        parsedData = parsed,
-                        exchanges = exchanges.toList()
-                    )
-                }
-
-                // Fallback: treat whatever we got as the final response
-                state = UssdSessionState.COMPLETED
-                val parsed = UssdResponseParser.parseBalance(menuResponse)
-                return@withContext UssdFlowResult(
-                    success = parsed["success"] == "true",
-                    flowType = "balance_check",
-                    rawResponse = menuResponse,
-                    parsedData = parsed,
-                    exchanges = exchanges.toList()
-                )
+                // Navigate to "Check Balance" (usually option 3)
+                response = sendUssdInput("3")
+                logExchange("3", response)
             }
+
+            // Step 3: Handle PIN prompt
+            val finalResponse = navigateToCompletion(response)
+            
+            state = UssdSessionState.COMPLETED
+            val parsed = UssdResponseParser.parseBalance(finalResponse)
+            return@withContext UssdFlowResult(
+                success = parsed["success"] == "true",
+                flowType = "balance_check",
+                rawResponse = finalResponse,
+                parsedData = parsed,
+                exchanges = exchanges.toList()
+            )
         } catch (e: Exception) {
             state = UssdSessionState.ERROR
             Timber.e(e, "Balance check failed")
@@ -141,14 +112,16 @@ class UssdPayEngine(private val activity: Activity) {
                 error = e.message ?: "Unknown error",
                 exchanges = exchanges.toList()
             )
+        } finally {
+            cancelUssd()
         }
     }
 
     /**
-     * Send money via VPA: Dial *99*1*3*<VPA>*<AMOUNT>*<REMARKS># → PIN → Confirm
+     * Send money via VPA: Dial *99*1*3# → VPA → Amount → Remarks → PIN
      *
-     * According to NPCI spec, the long-form dial string can be used to skip menus:
-     * *99*1*3*recipientVPA*amount*remarks#
+     * We use a partial shortcut *99*1*3# to skip initial menus while avoiding
+     * the unreliable full-string dialing which symbols like '@' often break.
      */
     suspend fun sendMoney(
         recipientVpa: String,
@@ -159,32 +132,69 @@ class UssdPayEngine(private val activity: Activity) {
         require(recipientVpa.isNotBlank()) { "Recipient VPA cannot be empty" }
         require(amount.isNotBlank()) { "Amount cannot be empty" }
 
-        Timber.i(">>> Starting SEND MONEY flow: $amount to $recipientVpa")
+        Timber.i(">>> Starting SEND MONEY (VPA) flow: $amount to $recipientVpa")
         resetSession()
         state = UssdSessionState.DIALING
 
         try {
-            // Try the long-form dial string first (skip menus)
-            val dialString = "*99*1*3*${recipientVpa}*${amount}*${remarks}#"
-            val firstResponse = dialUssd(dialString)
-            logExchange(dialString, firstResponse)
+            // Step 1: Try partial shortcut *99*1*3# (Safer than full string with @ symbol)
+            var response = dialUssd("*99*1*3#")
+            logExchange("*99*1*3#", response)
 
-            // Navigate through whatever responses we get
-            val finalResponse = navigateToCompletion(firstResponse)
+            if (response.lowercase().contains("invalid") || response.lowercase().contains("not a valid selection")) {
+                Timber.w("Shortcut *99*1*3# failed, falling back to manual navigation")
+                response = dialUssd("*99#")
+                logExchange("*99#", response)
+                
+                response = sendUssdInput("1") // Send Money
+                logExchange("1", response)
+                
+                response = sendUssdInput("3") // VPA
+                logExchange("3", response)
+            }
+
+            // Wait for the actual prompt to appear (not "USSD code running...")
+            response = waitForPrompt(response)
+
+            // Step 2: Enter VPA
+            response = sendUssdInput(recipientVpa)
+            logExchange(recipientVpa, response)
+
+            // Step 3: Wait for and handle intermediate prompts
+            response = waitForPrompt(response)
+            if (!response.lowercase().contains("amount") && !response.contains("rupees", ignoreCase = true)) {
+                response = navigateToCompletion(response)
+            }
+
+            // Step 4: Enter amount
+            response = waitForPrompt(response)
+            if (response.lowercase().contains("amount") || response.contains("rupees", ignoreCase = true)) {
+                response = sendUssdInput(amount)
+                logExchange(amount, response)
+            }
+
+            // Step 5: Enter remarks
+            response = waitForPrompt(response)
+            if (response.lowercase().contains("remark")) {
+                response = sendUssdInput(remarks)
+                logExchange(remarks, response)
+            }
+
+            // Step 6: Finalize (PIN, Confirm)
+            val finalResponse = navigateToCompletion(response)
 
             state = UssdSessionState.COMPLETED
             val parsed = UssdResponseParser.parseTransferResult(finalResponse)
-            parsed.toMutableMap().apply {
-                put("recipient", recipientVpa)
-                put("requestedAmount", amount)
-                put("remarks", remarks)
-            }
-
+            
             return@withContext UssdFlowResult(
                 success = parsed["success"] == "true",
                 flowType = "send_money_vpa",
                 rawResponse = finalResponse,
-                parsedData = parsed,
+                parsedData = parsed + mapOf(
+                    "recipient" to recipientVpa,
+                    "requestedAmount" to amount,
+                    "remarks" to remarks
+                ),
                 exchanges = exchanges.toList()
             )
         } catch (e: Exception) {
@@ -197,12 +207,13 @@ class UssdPayEngine(private val activity: Activity) {
                 error = e.message ?: "Unknown error",
                 exchanges = exchanges.toList()
             )
+        } finally {
+            cancelUssd()
         }
     }
 
     /**
-     * Send money via mobile number:
-     * Menu-driven: *99# → 1 (Send Money) → mobile → amount → remarks → PIN
+     * Send money via mobile number: Dial *99*1*1# → Mobile → Amount → Remarks → PIN
      */
     suspend fun sendMoneyByMobile(
         mobileNumber: String,
@@ -215,29 +226,49 @@ class UssdPayEngine(private val activity: Activity) {
         state = UssdSessionState.DIALING
 
         try {
-            // Step 1: Dial *99#
-            val menuResponse = dialUssd("*99#")
-            logExchange("*99#", menuResponse)
+            // Step 1: Try shortcut *99*1*1#
+            var response = dialUssd("*99*1*1#")
+            logExchange("*99*1*1#", response)
 
-            // Step 2: Select "Send Money" (usually option 1 or 3)
-            state = UssdSessionState.SENDING_INPUT
-            val sendOption = sendUssdInput("1")
-            logExchange("1", sendOption)
+            if (response.lowercase().contains("invalid") || response.lowercase().contains("not a valid selection")) {
+                Timber.w("Shortcut *99*1*1# failed, falling back to manual navigation")
+                response = dialUssd("*99#")
+                logExchange("*99#", response)
+                response = sendUssdInput("1") // Send Money
+                logExchange("1", response)
+                response = sendUssdInput("1") // Mobile Number
+                logExchange("1", response)
+            }
 
-            // Step 3: Enter mobile number
-            val mobileResp = sendUssdInput(mobileNumber)
-            logExchange(mobileNumber, mobileResp)
+            // Wait for the actual prompt to appear
+            response = waitForPrompt(response)
+
+            // Step 2: Enter mobile number
+            response = sendUssdInput(mobileNumber)
+            logExchange(mobileNumber, response)
+
+            // Step 3: Wait for and handle intermediate prompts
+            response = waitForPrompt(response)
+            if (!response.lowercase().contains("amount") && !response.contains("rupees", ignoreCase = true)) {
+                response = navigateToCompletion(response)
+            }
 
             // Step 4: Enter amount
-            val amountResp = sendUssdInput(amount)
-            logExchange(amount, amountResp)
+            response = waitForPrompt(response)
+            if (response.lowercase().contains("amount") || response.contains("rupees", ignoreCase = true)) {
+                response = sendUssdInput(amount)
+                logExchange(amount, response)
+            }
 
             // Step 5: Enter remarks
-            val remarksResp = sendUssdInput(remarks)
-            logExchange(remarks, remarksResp)
+            response = waitForPrompt(response)
+            if (response.lowercase().contains("remark")) {
+                response = sendUssdInput(remarks)
+                logExchange(remarks, response)
+            }
 
-            // Step 6: Navigate rest (confirm, PIN)
-            val finalResponse = navigateToCompletion(remarksResp)
+            // Step 6: Finalize (PIN, Confirm)
+            val finalResponse = navigateToCompletion(response)
 
             state = UssdSessionState.COMPLETED
             val parsed = UssdResponseParser.parseTransferResult(finalResponse)
@@ -263,6 +294,8 @@ class UssdPayEngine(private val activity: Activity) {
                 error = e.message ?: "Unknown error",
                 exchanges = exchanges.toList()
             )
+        } finally {
+            cancelUssd()
         }
     }
 
@@ -305,6 +338,8 @@ class UssdPayEngine(private val activity: Activity) {
                 error = e.message ?: "Unknown error",
                 exchanges = exchanges.toList()
             )
+        } finally {
+            cancelUssd()
         }
     }
 
@@ -312,55 +347,96 @@ class UssdPayEngine(private val activity: Activity) {
     // LOW-LEVEL USSD INTERACTION — Bridges VoIpUSSD callbacks to coroutines
     // =========================================================================
 
-    /**
-     * Dial a USSD code and suspend until we get the first response.
-     * This bridges VoIpUSSD's callback model to Kotlin coroutines.
-     */
-    private suspend fun dialUssd(ussdCode: String): String = suspendCoroutine { cont ->
-        Timber.d("Dialing: $ussdCode")
-        notifyProgress("Dialing $ussdCode ...")
-
-        ussdApi.callUSSDOverlayInvoke(activity, ussdCode, messageMap,
-            object : USSDController.CallbackInvoke {
-                override fun responseInvoke(message: String) {
-                    Timber.d("USSD responseInvoke: $message")
-                    // Session is alive, we got a CON response (menu/input prompt)
-                    cont.resume(message)
-                }
-
-                override fun over(message: String) {
-                    Timber.d("USSD over: $message")
-                    // Session ended — this is the final response (END)
-                    cont.resume(message)
-                }
-            }
-        )
-    }
-
-    /**
-     * Send input to an active USSD session and get the next response.
-     */
-    private suspend fun sendUssdInput(input: String): String = suspendCoroutine { cont ->
-        val displayInput = if (input == storedPin) "[PIN]" else input
-        Timber.d("Sending USSD input: $displayInput")
-        notifyProgress("Sending: $displayInput")
-
-        ussdApi.send(input) { response ->
-            Timber.d("USSD response: $response")
-            cont.resume(response)
+    private fun cancelUssd() {
+        try {
+            Timber.d("Engine: Sending cancel to dismiss USSD dialog")
+            com.romellfudi.ussdlibrary.USSDServiceKT.cancel()
+        } catch (e: Exception) {
+            Timber.w(e, "Engine: Cancel failed (dialog may already be dismissed)")
         }
     }
 
-    /**
-     * Navigate through remaining USSD prompts until completion.
-     * Handles: PIN entry, confirmation prompts, and final responses.
-     */
+    private suspend fun dialUssd(ussdCode: String): String = withTimeout(30_000) {
+        suspendCancellableCoroutine { cont ->
+            Timber.d("Dialing: $ussdCode")
+            notifyProgress("Dialing $ussdCode ...")
+            
+            var resumed = false
+            ussdApi.callUSSDOverlayInvoke(context, ussdCode, messageMap,
+                object : USSDController.CallbackInvoke {
+                    override fun responseInvoke(message: String) {
+                        if (!resumed && cont.isActive) {
+                            resumed = true
+                            Timber.d("USSD responseInvoke: $message")
+                            cont.resume(message)
+                        }
+                    }
+
+                    override fun over(message: String) {
+                        if (!resumed && cont.isActive) {
+                            resumed = true
+                            Timber.d("USSD over: $message")
+                            cont.resume(message)
+                        }
+                    }
+                }
+            )
+        }
+    }
+
+    private suspend fun sendUssdInput(input: String): String = withTimeout(20_000) {
+        suspendCancellableCoroutine { cont ->
+            val displayInput = if (input == storedPin) "[PIN]" else input
+            Timber.d("Sending USSD input: $displayInput")
+            notifyProgress("Sending: $displayInput")
+
+            var resumed = false
+            ussdApi.send(input) { response ->
+                if (!resumed && cont.isActive) {
+                    resumed = true
+                    Timber.d("USSD response: $response")
+                    cont.resume(response)
+                }
+            }
+            
+            cont.invokeOnCancellation { resumed = true }
+        }
+    }
+
     private suspend fun navigateToCompletion(currentResponse: String): String {
         var response = currentResponse
-        var maxSteps = 5 // Safety limit to avoid infinite loops
+        var maxSteps = 8 
+        var transientsDetected = 0
 
         while (maxSteps-- > 0) {
+            Timber.d("Engine Navigation: Evaluating response: $response")
+            
             when {
+                UssdResponseParser.isTransientResponse(response) -> {
+                    transientsDetected++
+                    if (transientsDetected > 3) {
+                        Timber.w("Too many transient responses, aborting to avoid loop")
+                        return response
+                    }
+                    Timber.d("Engine Navigation: Transient response detected, waiting...")
+                    notifyProgress("Processing... (please wait)")
+                    delay(1000) 
+                    
+                    val activeService = USSDController.activeService
+                    if (activeService != null) {
+                        val root = activeService.rootInActiveWindow
+                        if (root != null) {
+                            val newText = extractTextWorkaround(root)
+                            root.recycle()
+                            if (newText.isNotBlank() && newText != response) {
+                                response = newText
+                                continue 
+                            }
+                        }
+                    }
+                    continue 
+                }
+
                 UssdResponseParser.isAskingForPin(response) -> {
                     state = UssdSessionState.AWAITING_PIN
                     notifyProgress("Entering UPI PIN...")
@@ -370,12 +446,11 @@ class UssdPayEngine(private val activity: Activity) {
                 }
 
                 UssdResponseParser.isFinalResponse(response) -> {
-                    // We're done
+                    Timber.d("Engine Navigation: Final response reached")
                     return response
                 }
 
                 UssdResponseParser.isMenuPrompt(response) -> {
-                    // If there's a confirm option (usually "1" for confirm)
                     state = UssdSessionState.SENDING_INPUT
                     notifyProgress("Confirming...")
                     response = sendUssdInput("1")
@@ -383,20 +458,64 @@ class UssdPayEngine(private val activity: Activity) {
                 }
 
                 else -> {
-                    // Unknown state — treat as final
-                    Timber.w("Unknown USSD state, treating as final: $response")
+                    Timber.w("Engine Navigation: Unknown state, treating as final: $response")
                     return response
                 }
             }
         }
-
-        Timber.w("Reached max navigation steps, returning last response: $response")
         return response
     }
 
-    // =========================================================================
-    // HELPERS
-    // =========================================================================
+    /**
+     * Wait for transient "USSD code running..." / "Processing" to clear.
+     * Polls the accessibility service root window until real content appears.
+     * Returns the settled response text.
+     */
+    private suspend fun waitForPrompt(currentResponse: String): String {
+        var response = currentResponse
+        var attempts = 0
+        val maxAttempts = 10  // max 10 seconds
+
+        while (attempts < maxAttempts && UssdResponseParser.isTransientResponse(response)) {
+            attempts++
+            Timber.d("Engine Navigation: Waiting for prompt... (attempt $attempts, current: $response)")
+            notifyProgress("Waiting for prompt... ($attempts)")
+            delay(1000)
+
+            // Poll the live screen
+            val activeService = USSDController.activeService
+            if (activeService != null) {
+                val root = activeService.rootInActiveWindow
+                if (root != null) {
+                    val freshText = extractTextWorkaround(root)
+                    try { root.recycle() } catch (_: Exception) {}
+                    if (freshText.isNotBlank() && freshText != response) {
+                        response = freshText
+                        Timber.d("Engine Navigation: Prompt updated to: $response")
+                    }
+                }
+            }
+        }
+
+        if (UssdResponseParser.isTransientResponse(response)) {
+            Timber.w("Engine Navigation: Prompt never settled after $maxAttempts attempts")
+        }
+        return response
+    }
+
+    private fun extractTextWorkaround(node: android.view.accessibility.AccessibilityNodeInfo?): String {
+        if (node == null) return ""
+        val sb = StringBuilder()
+        fun collect(n: android.view.accessibility.AccessibilityNodeInfo?) {
+            if (n == null) return
+            n.text?.let { sb.append(it).append(" ") }
+            for (i in 0 until n.childCount) {
+                collect(n.getChild(i))
+            }
+        }
+        collect(node)
+        return sb.toString().trim()
+    }
 
     private fun resetSession() {
         exchanges.clear()
@@ -418,9 +537,6 @@ class UssdPayEngine(private val activity: Activity) {
     }
 }
 
-/**
- * Internal sealed class for USSD response types.
- */
 private sealed class UssdResponse {
     data class Continue(val message: String) : UssdResponse()
     data class End(val message: String) : UssdResponse()

@@ -41,8 +41,8 @@ class ApiServer(
     private val requestCounts = ConcurrentHashMap<String, MutableList<Long>>()
 
     fun start() {
-        Timber.i("Starting API server on port $port")
-        server = embeddedServer(Netty, port = port) {
+        Timber.i("Starting API server on 0.0.0.0:$port")
+        server = embeddedServer(Netty, port = port, host = "0.0.0.0") {
             install(ContentNegotiation) {
                 gson {
                     setPrettyPrinting()

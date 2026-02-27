@@ -86,7 +86,11 @@ object UssdResponseParser {
      */
     fun isAskingForPin(response: String): Boolean {
         val lower = response.lowercase()
-        return lower.contains("enter") && (lower.contains("pin") || lower.contains("mpin") || lower.contains("upi pin"))
+        // Common phrases for UPI PIN prompts in India
+        return (lower.contains("enter") || lower.contains("provide") || lower.contains("input") || lower.contains("set")) &&
+                (lower.contains("pin") || lower.contains("mpin") || lower.contains("upi pin") || 
+                 lower.contains("secret code") || lower.contains("security code") ||
+                 lower.contains("4 digit") || lower.contains("6 digit") || lower.contains("passcode"))
     }
 
     /**
@@ -94,8 +98,13 @@ object UssdResponseParser {
      * USSD uses CON (continue) vs END.
      */
     fun isMenuPrompt(response: String): Boolean {
+        val lower = response.lowercase()
         // If it contains numbered options like "1. Send Money" or "1) Balance"
-        return Regex("""[1-9][.)]\s*\w+""").containsMatchIn(response)
+        // OR phrases like "Reply with 1 to..." or "Enter 1 to confirm"
+        return Regex("""[1-9][.)]\s*\w+""").containsMatchIn(response) ||
+               lower.contains("reply with") || 
+               lower.contains("enter 1 to") ||
+               (lower.contains("select") && lower.contains("option"))
     }
 
     /**
@@ -107,6 +116,20 @@ object UssdResponseParser {
                 lower.contains("transferred") || lower.contains("balance") ||
                 lower.contains("completed") || lower.contains("declined") ||
                 lower.contains("error") || lower.contains("unable")
+    }
+
+    /**
+     * Detect if this is a transient "Processing" or "Loading" response.
+     * These responses should be ignored by the engine, waiting for the real prompt.
+     */
+    fun isTransientResponse(response: String): Boolean {
+        val lower = response.lowercase()
+        return lower.contains("ussd code running") || 
+               lower.contains("processing") || 
+               lower.contains("please wait") || 
+               lower.contains("waiting") ||
+               lower.contains("loading") ||
+               lower.contains("कृपया प्रतीक्षा करें")
     }
 
     /**

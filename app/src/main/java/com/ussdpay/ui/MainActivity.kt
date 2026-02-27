@@ -233,10 +233,32 @@ class MainActivity : AppCompatActivity() {
         val pinSet = ussdEngine?.hasPin() == true
         val state = ussdEngine?.state?.name ?: "N/A"
 
-        statusView.text = buildString {
-            appendLine("API: http://$ip:8099")
-            appendLine("PIN: ${if (pinSet) "✅ Set" else "❌ Not set"}")
-            appendLine("Engine: $state")
+        lifecycleScope.launch {
+            var publicUrl: String? = null
+            try {
+                // Try to fetch public URL from our Node.js wrapper
+                val response = java.net.URL("http://127.0.0.1:3000/api/status").openConnection().apply {
+                    setRequestProperty("x-api-key", "qeVbODRaOPMSFRbGthQYmMGUDnhWlJEmaYiaYyTlwVnYHOtusPoAIMLbsZnyvotd")
+                    connectTimeout = 1000
+                    readTimeout = 1000
+                }.getInputStream().bufferedReader().use { it.readText() }
+                
+                if (response.contains("publicUrl")) {
+                    val regex = "\"publicUrl\":\"(https://[^\"]+)\"".toRegex()
+                    publicUrl = regex.find(response)?.groupValues?.get(1)
+                }
+            } catch (e: Exception) {
+                Timber.w("Could not fetch public URL: ${e.message}")
+            }
+
+            runOnUiThread {
+                statusView.text = buildString {
+                    appendLine("API: http://$ip:8099")
+                    publicUrl?.let { appendLine("Cloudflare: $it") }
+                    appendLine("PIN: ${if (pinSet) "✅ Set" else "❌ Not set"}")
+                    appendLine("Engine: $state")
+                }
+            }
         }
     }
 

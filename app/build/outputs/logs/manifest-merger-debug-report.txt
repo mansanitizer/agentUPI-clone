@@ -5,6 +5,7 @@ INJECTED from /Users/blue1/Projects/ussdpay/app/src/main/AndroidManifest.xml:2:1
 INJECTED from /Users/blue1/Projects/ussdpay/app/src/main/AndroidManifest.xml:2:1-70:12
 INJECTED from /Users/blue1/Projects/ussdpay/app/src/main/AndroidManifest.xml:2:1-70:12
 MERGED from [androidx.databinding:viewbinding:8.7.3] /Users/blue1/.gradle/caches/8.9/transforms/96a9298c6b66f9d7504ae38a89e4e951/transformed/viewbinding-8.7.3/AndroidManifest.xml:2:1-7:12
+MERGED from [:ussd-library-kotlin] /Users/blue1/Projects/ussdpay/VoIpUSSD/ussd-library-kotlin/build/intermediates/merged_manifest/debug/processDebugManifest/AndroidManifest.xml:3:1-13:12
 MERGED from [com.google.android.material:material:1.11.0] /Users/blue1/.gradle/caches/8.9/transforms/32291949121f2c33c612b170c474ea52/transformed/material-1.11.0/AndroidManifest.xml:17:1-24:12
 MERGED from [androidx.constraintlayout:constraintlayout:2.1.4] /Users/blue1/.gradle/caches/8.9/transforms/72278b286c7ad8bc3802c307f7b84dcb/transformed/constraintlayout-2.1.4/AndroidManifest.xml:2:1-11:12
 MERGED from [androidx.appcompat:appcompat-resources:1.6.1] /Users/blue1/.gradle/caches/8.9/transforms/ebe41690ff38225420bd0e36c4be3af4/transformed/appcompat-resources-1.6.1/AndroidManifest.xml:17:1-22:12
@@ -51,7 +52,6 @@ MERGED from [androidx.arch.core:core-runtime:2.2.0] /Users/blue1/.gradle/caches/
 MERGED from [androidx.documentfile:documentfile:1.0.0] /Users/blue1/.gradle/caches/8.9/transforms/51ab39b41b715c1178976463ab7c94d7/transformed/documentfile-1.0.0/AndroidManifest.xml:17:1-22:12
 MERGED from [androidx.localbroadcastmanager:localbroadcastmanager:1.0.0] /Users/blue1/.gradle/caches/8.9/transforms/ab9df7c8722b46e584f1b2ee1e571956/transformed/localbroadcastmanager-1.0.0/AndroidManifest.xml:17:1-22:12
 MERGED from [androidx.print:print:1.0.0] /Users/blue1/.gradle/caches/8.9/transforms/c335402893f21e2184022b418fd798dc/transformed/print-1.0.0/AndroidManifest.xml:17:1-22:12
-MERGED from [com.github.romellfudi.VoIpUSSD:kotlin-ussd-library:1.4.a] /Users/blue1/.gradle/caches/8.9/transforms/41a3966d2d44c2fa8a19ab9f0ef11978/transformed/kotlin-ussd-library-1.4.a/AndroidManifest.xml:3:1-17:12
 	package
 		INJECTED from /Users/blue1/Projects/ussdpay/app/src/main/AndroidManifest.xml
 	android:versionName
@@ -109,6 +109,8 @@ ADDED from /Users/blue1/Projects/ussdpay/app/src/main/AndroidManifest.xml:22:5-9
 application
 ADDED from /Users/blue1/Projects/ussdpay/app/src/main/AndroidManifest.xml:24:5-68:19
 INJECTED from /Users/blue1/Projects/ussdpay/app/src/main/AndroidManifest.xml:24:5-68:19
+MERGED from [:ussd-library-kotlin] /Users/blue1/Projects/ussdpay/VoIpUSSD/ussd-library-kotlin/build/intermediates/merged_manifest/debug/processDebugManifest/AndroidManifest.xml:8:5-11:19
+MERGED from [:ussd-library-kotlin] /Users/blue1/Projects/ussdpay/VoIpUSSD/ussd-library-kotlin/build/intermediates/merged_manifest/debug/processDebugManifest/AndroidManifest.xml:8:5-11:19
 MERGED from [com.google.android.material:material:1.11.0] /Users/blue1/.gradle/caches/8.9/transforms/32291949121f2c33c612b170c474ea52/transformed/material-1.11.0/AndroidManifest.xml:22:5-20
 MERGED from [com.google.android.material:material:1.11.0] /Users/blue1/.gradle/caches/8.9/transforms/32291949121f2c33c612b170c474ea52/transformed/material-1.11.0/AndroidManifest.xml:22:5-20
 MERGED from [androidx.constraintlayout:constraintlayout:2.1.4] /Users/blue1/.gradle/caches/8.9/transforms/72278b286c7ad8bc3802c307f7b84dcb/transformed/constraintlayout-2.1.4/AndroidManifest.xml:9:5-20
@@ -127,8 +129,6 @@ MERGED from [androidx.profileinstaller:profileinstaller:1.3.0] /Users/blue1/.gra
 MERGED from [androidx.profileinstaller:profileinstaller:1.3.0] /Users/blue1/.gradle/caches/8.9/transforms/a193cc5747e11fdbf6c994e3e13bfae3/transformed/profileinstaller-1.3.0/AndroidManifest.xml:23:5-53:19
 MERGED from [androidx.startup:startup-runtime:1.1.1] /Users/blue1/.gradle/caches/8.9/transforms/38a318140319c4a3b03a4dee02486f29/transformed/startup-runtime-1.1.1/AndroidManifest.xml:25:5-31:19
 MERGED from [androidx.startup:startup-runtime:1.1.1] /Users/blue1/.gradle/caches/8.9/transforms/38a318140319c4a3b03a4dee02486f29/transformed/startup-runtime-1.1.1/AndroidManifest.xml:25:5-31:19
-MERGED from [com.github.romellfudi.VoIpUSSD:kotlin-ussd-library:1.4.a] /Users/blue1/.gradle/caches/8.9/transforms/41a3966d2d44c2fa8a19ab9f0ef11978/transformed/kotlin-ussd-library-1.4.a/AndroidManifest.xml:12:5-15:19
-MERGED from [com.github.romellfudi.VoIpUSSD:kotlin-ussd-library:1.4.a] /Users/blue1/.gradle/caches/8.9/transforms/41a3966d2d44c2fa8a19ab9f0ef11978/transformed/kotlin-ussd-library-1.4.a/AndroidManifest.xml:12:5-15:19
 	android:extractNativeLibs
 		INJECTED from /Users/blue1/Projects/ussdpay/app/src/main/AndroidManifest.xml
 	android:appComponentFactory
@@ -205,6 +205,8 @@ INJECTED from /Users/blue1/Projects/ussdpay/app/src/main/AndroidManifest.xml
 INJECTED from /Users/blue1/Projects/ussdpay/app/src/main/AndroidManifest.xml
 MERGED from [androidx.databinding:viewbinding:8.7.3] /Users/blue1/.gradle/caches/8.9/transforms/96a9298c6b66f9d7504ae38a89e4e951/transformed/viewbinding-8.7.3/AndroidManifest.xml:5:5-44
 MERGED from [androidx.databinding:viewbinding:8.7.3] /Users/blue1/.gradle/caches/8.9/transforms/96a9298c6b66f9d7504ae38a89e4e951/transformed/viewbinding-8.7.3/AndroidManifest.xml:5:5-44
+MERGED from [:ussd-library-kotlin] /Users/blue1/Projects/ussdpay/VoIpUSSD/ussd-library-kotlin/build/intermediates/merged_manifest/debug/processDebugManifest/AndroidManifest.xml:6:5-44
+MERGED from [:ussd-library-kotlin] /Users/blue1/Projects/ussdpay/VoIpUSSD/ussd-library-kotlin/build/intermediates/merged_manifest/debug/processDebugManifest/AndroidManifest.xml:6:5-44
 MERGED from [com.google.android.material:material:1.11.0] /Users/blue1/.gradle/caches/8.9/transforms/32291949121f2c33c612b170c474ea52/transformed/material-1.11.0/AndroidManifest.xml:20:5-44
 MERGED from [com.google.android.material:material:1.11.0] /Users/blue1/.gradle/caches/8.9/transforms/32291949121f2c33c612b170c474ea52/transformed/material-1.11.0/AndroidManifest.xml:20:5-44
 MERGED from [androidx.constraintlayout:constraintlayout:2.1.4] /Users/blue1/.gradle/caches/8.9/transforms/72278b286c7ad8bc3802c307f7b84dcb/transformed/constraintlayout-2.1.4/AndroidManifest.xml:5:5-7:41
@@ -297,8 +299,6 @@ MERGED from [androidx.localbroadcastmanager:localbroadcastmanager:1.0.0] /Users/
 MERGED from [androidx.localbroadcastmanager:localbroadcastmanager:1.0.0] /Users/blue1/.gradle/caches/8.9/transforms/ab9df7c8722b46e584f1b2ee1e571956/transformed/localbroadcastmanager-1.0.0/AndroidManifest.xml:20:5-44
 MERGED from [androidx.print:print:1.0.0] /Users/blue1/.gradle/caches/8.9/transforms/c335402893f21e2184022b418fd798dc/transformed/print-1.0.0/AndroidManifest.xml:20:5-44
 MERGED from [androidx.print:print:1.0.0] /Users/blue1/.gradle/caches/8.9/transforms/c335402893f21e2184022b418fd798dc/transformed/print-1.0.0/AndroidManifest.xml:20:5-44
-MERGED from [com.github.romellfudi.VoIpUSSD:kotlin-ussd-library:1.4.a] /Users/blue1/.gradle/caches/8.9/transforms/41a3966d2d44c2fa8a19ab9f0ef11978/transformed/kotlin-ussd-library-1.4.a/AndroidManifest.xml:8:5-10:41
-MERGED from [com.github.romellfudi.VoIpUSSD:kotlin-ussd-library:1.4.a] /Users/blue1/.gradle/caches/8.9/transforms/41a3966d2d44c2fa8a19ab9f0ef11978/transformed/kotlin-ussd-library-1.4.a/AndroidManifest.xml:8:5-10:41
 	android:targetSdkVersion
 		INJECTED from /Users/blue1/Projects/ussdpay/app/src/main/AndroidManifest.xml
 	android:minSdkVersion

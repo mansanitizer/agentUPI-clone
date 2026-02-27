@@ -57,7 +57,7 @@ configurations.all {
 
 dependencies {
     // VoIpUSSD - USSD automation via Accessibility Service
-    implementation("com.github.romellfudi.VoIpUSSD:kotlin-ussd-library:1.4.a")
+    implementation(project(":ussd-library-kotlin"))
 
     // AndroidX core
     implementation("androidx.core:core-ktx:1.12.0")

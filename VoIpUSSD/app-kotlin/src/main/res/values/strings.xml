@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Copyright (c) 2020. BoostTag E.I.R.L. Romell D.Z.
+  ~ All rights reserved
+  ~ porfile.romellfudi.com
+  -->
+
+<resources>
+
+    <string name="app_name">VOIP USSD</string>
+    <string name="app_tittle">VOIP USSD</string>
+    <string name="title_activity_menu">MenuActivity</string>
+    <string name="title_activity_cp1">Test</string>
+    <string name="action_config1">Test Config</string>
+    <string name="refuse_permissions">Please allow call permission</string>
+    <string name="usss_input">Introduce # ussd</string>
+    <string name="copyright">RomellFudi</string>
+    <string name="normal">Normal Dial-Up</string>
+    <string name="custom">Custom Dial-Up</string>
+    <string name="splash">Splash Dial-Up</string>
+    <string name="restartUpdate">Restart to update</string>
+    <string name="downloaded">Has been Downloaded!!!</string>
+    <string name="errorUpdate">Request update error</string>
+    <string name="app_update_info">updateAvailability: %1$s; isUpdateTypeAllowed: %2$s</string>
+    <string name="loading_data">Loading Data</string>
+    <string name="splash_dialog">READING AND SENDING USSD MESSAGES</string>
+
+    <string-array name="permissions">
+        <item>android.permission.SYSTEM_ALERT_WINDOW</item>
+        <item>android.permission.ACTION_MANAGE_OVERLAY_PERMISSION</item>
+    </string-array>
+
+</resources>

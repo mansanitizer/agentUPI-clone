@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.ussdpay.R
+import com.ussdpay.USSDPayApp
 import com.ussdpay.api.ApiServer
 import com.ussdpay.engine.SecureStorage
 import com.ussdpay.engine.UssdPayEngine
@@ -24,14 +25,19 @@ class ApiServerService : Service() {
     private lateinit var apiServer: ApiServer
     private lateinit var ussdEngine: UssdPayEngine
     private lateinit var secureStorage: SecureStorage
-
+    private lateinit var cloudflaredService: CloudflaredService
+    
+    // Manual bind passing for now as CloudflaredService doesn't run via Android Bind
+    // but rather inside this Service
+    
     private val binder = ApiServerBinder()
 
     inner class ApiServerBinder : Binder() {
         fun getService(): ApiServerService = this@ApiServerService
         fun setEngine(engine: UssdPayEngine) {
             ussdEngine = engine
-            apiServer = ApiServer(ussdEngine, secureStorage)
+            val db = (application as USSDPayApp).database
+            apiServer = ApiServer(ussdEngine, secureStorage, db.apiKeyDao(), db.transactionDao())
             
             // Load stored PIN into engine if it's set
             secureStorage.getUpiPin()?.let { pin ->
@@ -45,18 +51,26 @@ class ApiServerService : Service() {
         }
         fun getApiServer(): ApiServer? = if (::apiServer.isInitialized) apiServer else null
         fun getSecureStorage(): SecureStorage = secureStorage
+        fun getCloudflaredTunnelUrl(): String? = if (::cloudflaredService.isInitialized) cloudflaredService.currentTunnelUrl else null
     }
 
     override fun onCreate() {
         super.onCreate()
         Timber.d("ApiServerService created")
         secureStorage = SecureStorage(this)
+        
+        // Setup internal context for the cloudflared service
+        cloudflaredService = CloudflaredService(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         createNotificationChannel()
         val notification = buildNotification()
         startForeground(NOTIFICATION_ID, notification)
+        
+        // Automatically start the tunnel
+        cloudflaredService.startTunnel(8099)
+        
         return START_STICKY
     }
 
@@ -66,6 +80,7 @@ class ApiServerService : Service() {
         if (::apiServer.isInitialized) {
             apiServer.stop()
         }
+        cloudflaredService.stopTunnel()
         Timber.i("ApiServerService destroyed")
         super.onDestroy()
     }
@@ -86,8 +101,8 @@ class ApiServerService : Service() {
 
     private fun buildNotification(): Notification {
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("USSDPay")
-            .setContentText(getString(R.string.server_running))
+            .setContentTitle("USSDPay Server Running")
+            .setContentText("Listening on 0.0.0.0:8099 and proxying to Cloudflare.")
             .setSmallIcon(android.R.drawable.ic_menu_send)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)

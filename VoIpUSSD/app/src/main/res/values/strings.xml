@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Copyright (c) 2020. BoostTag E.I.R.L. Romell D.Z.
+  ~ All rights reserved
+  ~ porfile.romellfudi.com
+  -->
+
+<resources>
+
+    <string name="app_name">VOIP USSD Sample</string>
+    <string name="title_activity_menu">MenuActivity</string>
+    <string name="title_activity_cp1">Test</string>
+    <string name="action_config1">Test Config</string>
+    <string name="refuse_permissions">Please allow call permission</string>
+    <string name="usss_input">Introduce # ussd</string>
+    <string name="copyright">RomellFudi</string>
+    <string name="primissionsLogFormat">callback.handler::permissions:{0}:grantResults:{1}</string>
+    <string name="process">PROCESS... USSD message</string>
+    <string name="overlayDialog">START OVERLAY DIALOG</string>
+
+</resources>

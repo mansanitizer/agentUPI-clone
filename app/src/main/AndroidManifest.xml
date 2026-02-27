@@ -30,7 +30,7 @@
         android:theme="@style/Theme.USSDPay"
         tools:targetApi="34">
 
-        <!-- Main Activity -->
+        <!-- New Compose Main Activity -->
         <activity
             android:name=".ui.MainActivity"
             android:exported="true"
@@ -40,6 +40,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Old Testing Console -->
+        <activity
+            android:name=".ui.TestConsoleActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
 
         <!-- USSD Accessibility Service (from VoIpUSSD) -->
         <service

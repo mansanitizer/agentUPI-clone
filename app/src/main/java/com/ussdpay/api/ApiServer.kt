@@ -1,5 +1,9 @@
 package com.ussdpay.api
 
+import com.ussdpay.data.ApiKeyDao
+import com.ussdpay.data.ApiKeyEntity
+import com.ussdpay.data.TransactionDao
+import com.ussdpay.data.TransactionRecord
 import com.ussdpay.engine.UssdPayEngine
 import com.ussdpay.engine.SecureStorage
 import io.ktor.http.*
@@ -17,19 +21,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.util.concurrent.ConcurrentHashMap
+import java.util.UUID
 
 /**
  * Embedded Ktor HTTP server running on the Android device.
  * Exposes USSD automation as a REST API for trusted agents/kin.
- *
- * Default port: 8099 (like *99#)
- *
- * For testing: NO authentication. We'll add JWT + agent roles later.
- * For now, anyone on the same network can hit the API.
  */
 class ApiServer(
     private val engine: UssdPayEngine,
     private val secureStorage: SecureStorage,
+    private val apiKeyDao: ApiKeyDao,
+    private val transactionDao: TransactionDao,
     private val port: Int = 8099
 ) {
     private var server: ApplicationEngine? = null
@@ -53,6 +55,7 @@ class ApiServer(
                 anyHost() // For testing — lock down later
                 allowHeader(HttpHeaders.ContentType)
                 allowHeader(HttpHeaders.Authorization)
+                allowHeader("x-api-key")
                 allowMethod(HttpMethod.Post)
                 allowMethod(HttpMethod.Get)
                 allowMethod(HttpMethod.Delete)
@@ -61,14 +64,23 @@ class ApiServer(
                 exception<IllegalArgumentException> { call, cause ->
                     call.respond(HttpStatusCode.BadRequest, ErrorResponse(
                         error = "bad_request",
-                        message = cause.message ?: "Invalid request"
+                        message = cause.message ?: "Invalid request",
+                        voiceResponse = "Invalid request."
+                    ))
+                }
+                exception<SecurityException> { call, cause ->
+                    call.respond(HttpStatusCode.Unauthorized, ErrorResponse(
+                        error = "unauthorized",
+                        message = cause.message ?: "Unauthorized",
+                        voiceResponse = "Authentication failed. Please check your API key."
                     ))
                 }
                 exception<Exception> { call, cause ->
                     Timber.e(cause, "Unhandled API error")
                     call.respond(HttpStatusCode.InternalServerError, ErrorResponse(
                         error = "internal_error",
-                        message = cause.message ?: "Something went wrong"
+                        message = cause.message ?: "Something went wrong",
+                        voiceResponse = "Sorry, the UPI engine is not responding."
                     ))
                 }
             }
@@ -85,8 +97,56 @@ class ApiServer(
 
     fun isRunning(): Boolean = server != null
 
+    // A simple utility to format currency for text-to-speech
+    private fun formatCurrency(amountStr: String?): String {
+        if (amountStr.isNullOrEmpty()) return "zero rupees"
+        return "$amountStr rupees"
+    }
+
+    private suspend fun verifyApiKey(call: ApplicationCall) {
+        // Skip auth for health and local status for now
+        if (call.request.path().startsWith("/health") || call.request.path().startsWith("/api/v1/device/status")) {
+            return
+        }
+
+        // We allow an override local dev key if present in secure storage
+        val defaultSecret = secureStorage.getApiSecret()
+        val providedKey = call.request.header("x-api-key")
+        
+        if (providedKey == null) {
+            throw SecurityException("Missing x-api-key header")
+        }
+
+        if (defaultSecret != null && providedKey == defaultSecret) {
+            return // Local root key accepted
+        }
+
+        // Check SQLite
+        val keyRecord = apiKeyDao.getApiKeyByHash(providedKey)
+        if (keyRecord == null) {
+            throw SecurityException("Invalid API Key")
+        }
+
+        // Update last used
+        apiKeyDao.updateApiKey(keyRecord.copy(lastUsedAt = System.currentTimeMillis()))
+    }
+
     private fun Application.configureRoutes() {
         routing {
+            // Apply API Key Middleware manually for all routes
+            intercept(ApplicationCallPipeline.Plugins) {
+                try {
+                    verifyApiKey(call)
+                } catch (e: SecurityException) {
+                    call.respond(HttpStatusCode.Unauthorized, ErrorResponse(
+                        error = "unauthorized",
+                        message = e.message ?: "Unauthorized",
+                        voiceResponse = "Authentication failed. Please check your API key."
+                    ))
+                    finish()
+                }
+            }
+
             // ===== Health =====
             get("/health") {
                 call.respond(HealthResponse(
@@ -103,14 +163,17 @@ class ApiServer(
                 val ip = call.request.local.remoteAddress
                 audit(ip, "GET", "/api/v1/device/status")
 
+                val pinStatus = if (engine.hasPin()) "configured" else "not configured"
+                val stateMessage = "UPI Engine is ${engine.state.name}."
+
                 call.respond(DeviceStatusResponse(
                     ussdEngineState = engine.state.name,
                     pinConfigured = engine.hasPin(),
                     bankCode = secureStorage.getBankShortCode(),
                     linkedMobile = secureStorage.getLinkedMobile()?.let {
-                        // Mask mobile: 98****4321
                         if (it.length >= 10) "${it.take(2)}****${it.takeLast(4)}" else "****"
-                    }
+                    },
+                    voiceResponse = "$stateMessage Your UPI PIN is $pinStatus."
                 ))
             }
 
@@ -128,7 +191,8 @@ class ApiServer(
 
                 call.respond(ApiResponse(
                     success = true,
-                    message = "UPI PIN saved securely"
+                    message = "UPI PIN saved securely",
+                    voiceResponse = "UPI PIN has been saved successfully."
                 ))
             }
 
@@ -143,7 +207,8 @@ class ApiServer(
 
                 call.respond(ApiResponse(
                     success = true,
-                    message = "Bank configuration saved: ${req.bankCode}"
+                    message = "Bank configuration saved: ${req.bankCode}",
+                    voiceResponse = "Bank configuration has been saved."
                 ))
             }
 
@@ -156,7 +221,8 @@ class ApiServer(
                 if (!engine.hasPin()) {
                     call.respond(HttpStatusCode.PreconditionFailed, ErrorResponse(
                         error = "pin_not_set",
-                        message = "UPI PIN not configured. POST to /api/v1/setup/pin first."
+                        message = "UPI PIN not configured.",
+                        voiceResponse = "Failed to check balance. UPI PIN not configured."
                     ))
                     return@get
                 }
@@ -164,16 +230,41 @@ class ApiServer(
                 val result = engine.checkBalance()
                 audit(ip, "RESULT", "balance_check: success=${result.success}")
 
-                call.respond(BalanceResponse(
-                    success = result.success,
-                    balance = result.parsedData["balance"],
+                // Save to DB
+                val record = TransactionRecord(
+                    id = UUID.randomUUID().toString(),
+                    timestamp = System.currentTimeMillis(),
+                    type = "BALANCE",
+                    amount = result.parsedData["balance"],
+                    recipient = null,
+                    status = if (result.success) "SUCCESS" else "FAILED",
                     rawResponse = result.rawResponse,
-                    error = result.error,
-                    exchanges = result.exchanges.map { ExchangeDto(it.stepIndex, it.sent, it.received) }
-                ))
+                    errorMessage = result.error
+                )
+                transactionDao.insertTransaction(record)
+
+                if (result.success) {
+                    call.respond(BalanceResponse(
+                        success = true,
+                        balance = result.parsedData["balance"],
+                        rawResponse = result.rawResponse,
+                        error = null,
+                        exchanges = result.exchanges.map { ExchangeDto(it.stepIndex, it.sent, it.received) },
+                        voiceResponse = "Your account balance is ${formatCurrency(result.parsedData["balance"])}."
+                    ))
+                } else {
+                    call.respond(HttpStatusCode.BadRequest, BalanceResponse(
+                        success = false,
+                        balance = null,
+                        rawResponse = result.rawResponse,
+                        error = result.error,
+                        exchanges = result.exchanges.map { ExchangeDto(it.stepIndex, it.sent, it.received) },
+                        voiceResponse = "Failed to check balance. ${result.error ?: "Engine unreachable"}"
+                    ))
+                }
             }
 
-            // ===== Send Money (VPA) =====
+            // ===== Send Money (VPA / Mobile) =====
             post("/api/v1/pay/send") {
                 val ip = call.request.local.remoteAddress
                 val req = call.receive<SendMoneyRequest>()
@@ -191,34 +282,59 @@ class ApiServer(
                 if (!engine.hasPin()) {
                     call.respond(HttpStatusCode.PreconditionFailed, ErrorResponse(
                         error = "pin_not_set",
-                        message = "UPI PIN not configured. POST to /api/v1/setup/pin first."
+                        message = "UPI PIN not configured.",
+                        voiceResponse = "Payment failed. UPI PIN not configured."
                     ))
                     return@post
                 }
 
-                val result = if (req.recipient.contains("@")) {
-                    // VPA (UPI ID)
+                val isVpa = req.recipient.contains("@")
+                val result = if (isVpa) {
                     engine.sendMoney(req.recipient, req.amount, req.remarks ?: "payment")
                 } else if (req.recipient.all { it.isDigit() } && req.recipient.length >= 10) {
-                    // Mobile number
                     engine.sendMoneyByMobile(req.recipient, req.amount, req.remarks ?: "payment")
                 } else {
-                    throw IllegalArgumentException(
-                        "recipient must be a UPI VPA (e.g. name@upi) or 10-digit mobile number"
-                    )
+                    throw IllegalArgumentException("recipient must be a UPI VPA or 10-digit mobile number")
                 }
 
                 audit(ip, "RESULT", "send_money: success=${result.success}, txnId=${result.parsedData["txnId"]}")
 
-                call.respond(SendMoneyResponse(
-                    success = result.success,
-                    txnId = result.parsedData["txnId"],
-                    amount = result.parsedData["amount"] ?: req.amount,
+                // Save to DB
+                val record = TransactionRecord(
+                    id = result.parsedData["txnId"] ?: UUID.randomUUID().toString(),
+                    timestamp = System.currentTimeMillis(),
+                    type = if (isVpa) "SEND_VPA" else "SEND_MOBILE",
+                    amount = req.amount,
                     recipient = req.recipient,
+                    status = if (result.success) "SUCCESS" else "FAILED",
                     rawResponse = result.rawResponse,
-                    error = result.error,
-                    exchanges = result.exchanges.map { ExchangeDto(it.stepIndex, it.sent, it.received) }
-                ))
+                    errorMessage = result.error
+                )
+                transactionDao.insertTransaction(record)
+
+                if (result.success) {
+                    call.respond(SendMoneyResponse(
+                        success = true,
+                        txnId = result.parsedData["txnId"],
+                        amount = result.parsedData["amount"] ?: req.amount,
+                        recipient = req.recipient,
+                        rawResponse = result.rawResponse,
+                        error = null,
+                        exchanges = result.exchanges.map { ExchangeDto(it.stepIndex, it.sent, it.received) },
+                        voiceResponse = "Successfully sent ${formatCurrency(req.amount)} to ${req.recipient}."
+                    ))
+                } else {
+                    call.respond(HttpStatusCode.BadRequest, SendMoneyResponse(
+                        success = false,
+                        txnId = null,
+                        amount = req.amount,
+                        recipient = req.recipient,
+                        rawResponse = result.rawResponse,
+                        error = result.error,
+                        exchanges = result.exchanges.map { ExchangeDto(it.stepIndex, it.sent, it.received) },
+                        voiceResponse = "Payment failed. ${result.error ?: "Engine unreachable"}"
+                    ))
+                }
             }
 
             // ===== Mini Statement =====
@@ -230,20 +346,70 @@ class ApiServer(
                 if (!engine.hasPin()) {
                     call.respond(HttpStatusCode.PreconditionFailed, ErrorResponse(
                         error = "pin_not_set",
-                        message = "UPI PIN not configured"
+                        message = "UPI PIN not configured",
+                        voiceResponse = "Failed to get statement. UPI PIN not configured."
                     ))
                     return@get
                 }
 
                 val result = engine.miniStatement()
-                call.respond(StatementResponse(
-                    success = result.success,
+                
+                // Save to DB
+                val record = TransactionRecord(
+                    id = UUID.randomUUID().toString(),
+                    timestamp = System.currentTimeMillis(),
+                    type = "MINI_STATEMENT",
+                    amount = null,
+                    recipient = null,
+                    status = if (result.success) "SUCCESS" else "FAILED",
                     rawResponse = result.rawResponse,
-                    lines = result.parsedData.filter { it.key.startsWith("line_") }
-                        .toSortedMap().values.toList(),
-                    error = result.error
-                ))
+                    errorMessage = result.error
+                )
+                transactionDao.insertTransaction(record)
+
+                if (result.success) {
+                    val lines = result.parsedData.filter { it.key.startsWith("line_") }.toSortedMap().values.toList()
+                    var vr = "Your recent transactions are: "
+                    lines.forEachIndexed { index, line ->
+                        vr += "Transaction ${index + 1}: $line. "
+                    }
+
+                    call.respond(StatementResponse(
+                        success = true,
+                        rawResponse = result.rawResponse,
+                        lines = lines,
+                        error = null,
+                        voiceResponse = vr
+                    ))
+                } else {
+                    call.respond(HttpStatusCode.BadRequest, StatementResponse(
+                        success = false,
+                        rawResponse = result.rawResponse,
+                        lines = emptyList(),
+                        error = result.error,
+                        voiceResponse = "Failed to get statement. ${result.error ?: "Engine unreachable"}"
+                    ))
+                }
             }
+
+             // ===== API Keys Info =====
+             get("/api/v1/keys") {
+                 val keys = apiKeyDao.getAllApiKeys()
+                 call.respond(mapOf("keys" to keys))
+             }
+
+             post("/api/v1/keys") {
+                 val req = call.receive<Map<String, String>>()
+                 val name = req["name"] ?: "Agent"
+                 val key = UUID.randomUUID().toString().replace("-", "")
+                 apiKeyDao.insertApiKey(ApiKeyEntity(
+                     keyHash = key,
+                     name = name,
+                     createdAt = System.currentTimeMillis(),
+                     lastUsedAt = 0
+                 ))
+                 call.respond(mapOf("success" to true, "key" to key, "name" to name))
+             }
 
             // ===== Audit Log =====
             get("/api/v1/audit") {
@@ -296,8 +462,8 @@ data class SetPinRequest(val pin: String)
 data class SetBankRequest(val bankCode: String, val linkedMobile: String?)
 data class SendMoneyRequest(val recipient: String, val amount: String, val remarks: String?)
 
-data class ApiResponse(val success: Boolean, val message: String)
-data class ErrorResponse(val error: String, val message: String)
+data class ApiResponse(val success: Boolean, val message: String, val voiceResponse: String)
+data class ErrorResponse(val error: String, val message: String, val voiceResponse: String)
 
 data class HealthResponse(
     val status: String,
@@ -311,7 +477,8 @@ data class DeviceStatusResponse(
     val ussdEngineState: String,
     val pinConfigured: Boolean,
     val bankCode: String?,
-    val linkedMobile: String?
+    val linkedMobile: String?,
+    val voiceResponse: String
 )
 
 data class BalanceResponse(
@@ -319,7 +486,8 @@ data class BalanceResponse(
     val balance: String?,
     val rawResponse: String,
     val error: String?,
-    val exchanges: List<ExchangeDto>
+    val exchanges: List<ExchangeDto>,
+    val voiceResponse: String
 )
 
 data class SendMoneyResponse(
@@ -329,14 +497,16 @@ data class SendMoneyResponse(
     val recipient: String,
     val rawResponse: String,
     val error: String?,
-    val exchanges: List<ExchangeDto>
+    val exchanges: List<ExchangeDto>,
+    val voiceResponse: String
 )
 
 data class StatementResponse(
     val success: Boolean,
     val rawResponse: String,
     val lines: List<String>,
-    val error: String?
+    val error: String?,
+    val voiceResponse: String
 )
 
 data class ExchangeDto(val step: Int, val sent: String, val received: String)

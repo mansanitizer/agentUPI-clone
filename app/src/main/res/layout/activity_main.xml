@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="16dp"
+    android:background="#1A1A2E">
+
+    <!-- Header -->
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="USSDPay • Testing Console"
+        android:textColor="#E0E0E0"
+        android:textSize="20sp"
+        android:textStyle="bold"
+        android:layout_marginBottom="8dp" />
+
+    <!-- Status Bar -->
+    <TextView
+        android:id="@+id/statusView"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#16213E"
+        android:padding="12dp"
+        android:textColor="#00E676"
+        android:fontFamily="monospace"
+        android:textSize="13sp"
+        android:text="Starting..."
+        android:layout_marginBottom="8dp" />
+
+    <!-- PIN Setup -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginBottom="8dp">
+
+        <EditText
+            android:id="@+id/pinInput"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:hint="UPI PIN"
+            android:textColorHint="#666"
+            android:textColor="#FFF"
+            android:background="#16213E"
+            android:padding="8dp"
+            android:inputType="numberPassword"
+            android:maxLength="6"
+            android:importantForAutofill="no" />
+
+        <Button
+            android:id="@+id/btnSavePin"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:text="Save PIN"
+            android:backgroundTint="#1B5E20"
+            android:textColor="#FFF"
+            android:layout_marginStart="8dp" />
+    </LinearLayout>
+
+    <!-- Payment Inputs -->
+    <EditText
+        android:id="@+id/recipientInput"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:hint="Recipient (VPA or mobile)"
+        android:textColorHint="#666"
+        android:textColor="#FFF"
+        android:background="#16213E"
+        android:padding="8dp"
+        android:inputType="text"
+        android:layout_marginBottom="4dp"
+        android:importantForAutofill="no" />
+
+    <EditText
+        android:id="@+id/amountInput"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:hint="Amount (₹)"
+        android:textColorHint="#666"
+        android:textColor="#FFF"
+        android:background="#16213E"
+        android:padding="8dp"
+        android:inputType="numberDecimal"
+        android:layout_marginBottom="8dp"
+        android:importantForAutofill="no" />
+
+    <!-- Action Buttons -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginBottom="8dp">
+
+        <Button
+            android:id="@+id/btnCheckBalance"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:text="Balance"
+            android:backgroundTint="#0D47A1"
+            android:textColor="#FFF"
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/btnSendMoney"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:text="Send ₹"
+            android:backgroundTint="#E65100"
+            android:textColor="#FFF"
+            android:textSize="12sp"
+            android:layout_marginStart="4dp" />
+
+        <Button
+            android:id="@+id/btnMiniStatement"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:text="Statement"
+            android:backgroundTint="#4A148C"
+            android:textColor="#FFF"
+            android:textSize="12sp"
+            android:layout_marginStart="4dp" />
+    </LinearLayout>
+
+    <!-- Log Output -->
+    <ScrollView
+        android:id="@+id/scrollView"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="#0F0F1A"
+        android:padding="8dp">
+
+        <TextView
+            android:id="@+id/logView"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="#00E676"
+            android:fontFamily="monospace"
+            android:textSize="12sp"
+            android:textIsSelectable="true" />
+
+    </ScrollView>
+
+</LinearLayout>

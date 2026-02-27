@@ -1,0 +1,21 @@
+R_DEF: Internal format may change without notice
+local
+id amountInput
+id btnCheckBalance
+id btnMiniStatement
+id btnSavePin
+id btnSendMoney
+id logView
+id pinInput
+id recipientInput
+id scrollView
+id statusView
+layout activity_main
+mipmap ic_launcher
+string accessibility_service_description
+string app_name
+string notification_channel_desc
+string notification_channel_name
+string server_running
+style Theme.USSDPay
+xml ussd_service

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">USSDPay</string>
+    <string name="accessibility_service_description">USSDPay uses this service to read and interact with USSD (*99#) dialogs to automate UPI payments for visually impaired users.</string>
+    <string name="notification_channel_name">USSDPay Server</string>
+    <string name="notification_channel_desc">Keeps the payment API server running</string>
+    <string name="server_running">USSDPay API server is running</string>
+</resources>

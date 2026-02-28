@@ -27,8 +27,6 @@ import com.ussdpay.ui.screens.PinScreen
 import com.ussdpay.ui.screens.SettingsOverlay
 import com.ussdpay.ui.theme.USSDPayTheme
 import com.ussdpay.voice.VoiceFeedbackEngine
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import java.text.SimpleDateFormat
@@ -46,7 +44,6 @@ class MainActivity : ComponentActivity() {
     private var engineState by mutableStateOf("Offline")
     private val chatMessages = mutableStateListOf<ChatMessage>()
     private var accessibilityEnabled by mutableStateOf(true)
-    private var cloudflareUrl by mutableStateOf<String?>(null)
 
     override fun onResume() {
         super.onResume()
@@ -106,20 +103,6 @@ class MainActivity : ComponentActivity() {
                     val navController = rememberNavController()
                     val coroutineScope = rememberCoroutineScope()
                     
-                    // Start polling for Cloudflare URL once service is bound
-                    LaunchedEffect(serviceBound) {
-                        if (serviceBound) {
-                            while(isActive) {
-                                val url = apiServerBinder?.getCloudflaredTunnelUrl()
-                                if (url != null && url != cloudflareUrl) {
-                                    cloudflareUrl = url
-                                    addSystemMessage("🌐 Cloudflare Tunnel Established.", "URL: $url\n\n(Use this URL from anywhere to reach your phone's API)")
-                                }
-                                delay(2000)
-                            }
-                        }
-                    }
-
                     // Determine start destination
                     val startDest = if (isPinSet) "home" else "pin_setup"
 
@@ -221,8 +204,7 @@ class MainActivity : ComponentActivity() {
                             if (showSettings) {
                                 SettingsOverlay(
                                     onDismissRequest = { showSettings = false },
-                                    onSave = { url, key -> 
-                                        // TODO: save Cloudflare config
+                                    onSave = { url, key ->
                                         showSettings = false
                                         addSystemMessage("Remote Configuration Saved.")
                                     }

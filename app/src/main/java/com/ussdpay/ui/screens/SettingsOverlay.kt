@@ -45,12 +45,12 @@ fun SettingsOverlay(
             Spacer(modifier = Modifier.height(24.dp))
             
             Text(
-                text = "Cloudflare URL",
+                text = "Server URL",
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                 modifier = Modifier.padding(bottom = 8.dp)
             )
-            
+
             OutlinedTextField(
                 value = url,
                 onValueChange = { url = it },
@@ -63,7 +63,7 @@ fun SettingsOverlay(
                 ),
                 singleLine = true,
                 placeholder = {
-                    Text("https://foo-bar.trycloudflare.com", fontSize = 14.sp)
+                    Text("http://192.168.x.x:8099", fontSize = 14.sp)
                 },
                 textStyle = LocalTextStyle.current.copy(fontSize = 14.sp)
             )

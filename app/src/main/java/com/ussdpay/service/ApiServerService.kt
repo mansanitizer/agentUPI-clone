@@ -25,7 +25,6 @@ class ApiServerService : Service() {
     private lateinit var apiServer: ApiServer
     private lateinit var ussdEngine: UssdPayEngine
     private lateinit var secureStorage: SecureStorage
-    private lateinit var cloudflaredService: CloudflaredService
     private var jobExecutor: JobExecutorService? = null
 
     private val binder = ApiServerBinder()
@@ -57,26 +56,18 @@ class ApiServerService : Service() {
         }
         fun getApiServer(): ApiServer? = if (::apiServer.isInitialized) apiServer else null
         fun getSecureStorage(): SecureStorage = secureStorage
-        fun getCloudflaredTunnelUrl(): String? = if (::cloudflaredService.isInitialized) cloudflaredService.currentTunnelUrl else null
     }
 
     override fun onCreate() {
         super.onCreate()
         Timber.d("ApiServerService created")
         secureStorage = SecureStorage(this)
-        
-        // Setup internal context for the cloudflared service
-        cloudflaredService = CloudflaredService(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         createNotificationChannel()
         val notification = buildNotification()
         startForeground(NOTIFICATION_ID, notification)
-        
-        // Automatically start the tunnel
-        cloudflaredService.startTunnel(8099)
-        
         return START_STICKY
     }
 
@@ -87,7 +78,6 @@ class ApiServerService : Service() {
         if (::apiServer.isInitialized) {
             apiServer.stop()
         }
-        cloudflaredService.stopTunnel()
         Timber.i("ApiServerService destroyed")
         super.onDestroy()
     }
@@ -109,7 +99,7 @@ class ApiServerService : Service() {
     private fun buildNotification(): Notification {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("USSDPay Server Running")
-            .setContentText("Listening on 0.0.0.0:8099 and proxying to Cloudflare.")
+            .setContentText("API listening on 0.0.0.0:8099")
             .setSmallIcon(android.R.drawable.ic_menu_send)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)
